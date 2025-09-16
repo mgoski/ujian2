@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>SKSv2 - Ujian Pilihan Ganda</title>
+  <link rel="icon" href="https://cdn.pixabay.com/photo/2017/06/21/18/44/exam-2428208_960_720.png">
+  <!-- Bootstrap -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <!-- SweetAlert2 -->
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <!-- jsPDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <style>
+    :root{
+      --accent:#0d6efd;
+      --card-radius:14px;
+    }
+    body{
+      background:#f6f7fb;
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      padding-bottom:80px;
+    }
+
+    /* Watermark */
+    .watermark{
+      position:fixed;
+      top:50%;
+      left:50%;
+      transform:translate(-50%,-50%);
+      font-size:3rem;
+      color:rgba(0,0,0,0.06);
+      pointer-events:none;
+      user-select:none;
+      z-index:9999;
+      text-align:center;
+      white-space:nowrap;
+    }
+
+    /* Card */
+    .card-quest{
+      border-radius:var(--card-radius);
+      box-shadow:0 6px 18px rgba(13,38,76,0.06);
+    }
+
+    /* Footer */
+    footer{
+      position:fixed;
+      left:0;
+      bottom:0;
+      width:100%;
+      background:#212529;
+      color:#fff;
+      padding:10px 12px;
+      text-align:center;
+      font-size:14px;
+    }
+
+    /* Mobile optimized controls */
+    .choice-btn{
+      width:100%;
+      text-align:left;
+      border-radius:10px;
+      padding:12px 14px;
+      margin-bottom:8px;
+      border:1px solid rgba(0,0,0,0.06);
+      background:#fff;
+    }
+    .choice-btn input{ margin-right:10px; }
+
+    .small-muted{ font-size:0.9rem; color:#6c757d; }
+
+    @media (min-width:768px){
+      .container-main{ max-width:720px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="watermark">SKSv2 by Oski</div>
+
+  <div class="container container-main py-4">
+    <h3 class="text-center mb-3 fw-bold">Ujian Pilihan Ganda</h3>
+
+    <!-- IDENTITAS -->
+    <div id="identitasCard" class="card card-quest p-3 mb-3">
+      <div class="mb-2 small-muted">Isi identitas sebelum memulai</div>
+      <input id="inputName" class="form-control mb-2" placeholder="Nama (wajib unik)" />
+      <input id="inputClass" class="form-control mb-2" placeholder="Kelas" />
+      <input id="inputMajor" class="form-control mb-3" placeholder="Jurusan" />
+      <div class="d-flex gap-2">
+        <button id="btnStart" class="btn btn-primary w-100">Mulai Ujian</button>
+      </div>
+      <div class="small-muted mt-2">Pastikan nama belum pernah dipakai sebelumnya.</div>
+    </div>
+
+    <!-- PROGRESS & TIMER -->
+    <div id="examArea" class="d-none">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <div class="small-muted">Soal <span id="qIndex">1</span> / <span id="qTotal">50</span></div>
+        <div class="small-muted">⏳ <span id="timer">30:00</span></div>
+      </div>
+      <div class="progress mb-3" style="height:10px;">
+        <div id="progressBar" class="progress-bar" role="progressbar" style="width:0%"></div>
+      </div>
+
+      <!-- KARTU SOAL -->
+      <div id="questionCard" class="card card-quest p-3 mb-3">
+        <div id="questionText" class="mb-3 fw-semibold"></div>
+        <div id="choicesArea"></div>
+
+        <div class="d-flex justify-content-between mt-3">
+          <button id="prevBtn" class="btn btn-outline-secondary">Kembali</button>
+          <div class="d-flex gap-2">
+            <button id="saveBtn" class="btn btn-light">Simpan</button>
+            <button id="nextBtn" class="btn btn-primary">Lanjut</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- HASIL -->
+    <div id="resultArea" class="d-none">
+      <div class="card p-3 card-quest">
+        <h5 class="fw-bold">Hasil Ujian</h5>
+        <div class="mt-2">
+          <div><b>Nama:</b> <span id="resName"></span></div>
+          <div><b>Kelas:</b> <span id="resClass"></span></div>
+          <div><b>Jurusan:</b> <span id="resMajor"></span></div>
+          <div class="mt-2"><b>Jawaban Benar:</b> <span id="resCorrect"></span></div>
+          <div><b>Jawaban Salah:</b> <span id="resWrong"></span></div>
+          <div class="mt-2"><h4>Nilai: <span id="resScore"></span></h4></div>
+        </div>
+
+        <div class="d-flex gap-2 mt-3">
+          <button id="btnPdf" class="btn btn-success">Unduh PDF</button>
+          <button id="btnWA" class="btn btn-primary">Kirim ke WhatsApp</button>
+          <button id="btnRestart" class="btn btn-outline-secondary">Mulai Baru</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <footer>SKSv2 by Oski</footer>
+
+<script>
+/*
+  Mobile-friendly single-file exam app
+  - 50 soal sudah diisi
+  - nama unik (disimpan di localStorage "sks_used_names")
+  - timer 30 menit
+  - scoring: benar=20, salah=5.5 (unanswered not counted)
+  - result can be downloaded as PDF (footer SKSv2 by Oski)
+  - result can be sent to WhatsApp (open wa.me link)
+*/
+
+const QUESTIONS = [
+  {q:"Pengertian su’uzhan adalah....", o:["bernasib buruk","berbuat buruk","berkata buruk","prasangka baik","prasangka buruk"], a:"e"},
+  {q:"Mujahadah an nafs adalah....", o:["berjihad dengan senjata","berjihad dengan akal dan ilmu pengetahuan","berjihad melawan hawa nafsu","berjihad melawan kemiskinan dan kebodohan","berjihad melawan kemaksiatan"], a:"c"},
+  {q:"Ikatan jiwa yang melahirkan perasaan kasih sayang, cinta dan penghormatan yang mendalam terhadap setiap orang, di mana keterpautan jiwa itu ditautkan oleh ikatan aqidah Islam, iman dan taqwa merupakan pengertian dari....", o:["mahabbah","ikhlas","ukhuwah","aqidah","syari’ah"], a:"c"},
+  {q:"Berikut yang tidak termasuk akhlak terpuji adalah....", o:["berbohong","jujur","percaya diri","hidup sederhana","rendah hati"], a:"a"},
+  {q:"Makna yang terkandung dalam surah Al Hujurat ayat 10 adalah....", o:["orang-orang beriman harus menjadi saudara sehingga saling mewarisi","apabila terjadi sengketa atau perselisihan antarsesama orang beriman harus didamaikan","orang yang paling mulia adalah orang yang paling bertaqwa","manusia harus saling mengenal satu sama lainnya","perdamaian disebut juga dengan islah"], a:"b"},
+  {q:"Dasar persaudaraan antara orang beriman adalah adanya persamaan.....", o:["aqidah","keturunan","bangsa","nasab","ras"], a:"a"},
+  {q:"Pernyataan di bawah ini benar berkaitan dengan persaudaraan (ukhuwah) dalam Islam, kecuali....", o:["persaudaraan (ukhuwah) orang beriman harus benar-benar kuat, lebih kuat daripada persaudaraan karena nasab atau keturunan","persaudaraan nasab bisa terputus karena perbedaan agama","ukhuwah Islam tidak terputus karena perbedaan nasab","persaudaraan nasab dianggap tidak ada jika kosong dari persaudaraan (aqidah) Islam","persaudaraan nasab tetap ada meskipun berbeda aqidah"], a:"e"},
+  {q:"Hati yang bersih akan menciptakan...dalam berhubungan dengan saudara sesamanya.", o:["perdamaian","permusuhan","perdebatan","pertahanan","perselisihan"], a:"a"},
+  {q:"Seorang muslim terhadap muslim lainnya bagiakan....", o:["satu bangunan","satu ikatan","satu tujuan","satu hati","satu pemahaman"], a:"a"},
+  {q:"Perilaku baik yang dimiliki manusia disebut....", o:["akhlak tercela","akhlak terpuji","ibadah","akhlak khabisah","akhlak sayyi’ah"], a:"b"},
+  {q:"Sikap saling mencintai antarsesama muslim sebagai bentuk ukhuwah dapat diwujudkan dalam perbuatan berikut, kecuali....", o:["tolong-menolong","memberikan bantuan hanya ketika diminta","menghilangkan kesusahan saudaranya","melindungi kehormatan sauaranya","saling memberikan nasihat"], a:"b"},
+  {q:"Kata zhan artinya....", o:["baik","buruk","prasangka","i’tikad","niat"], a:"c"},
+  {q:"Husnuzhan kepada Allah hukumnya....", o:["sunnah","wajib","mubah","haram","makruh"], a:"b"},
+  {q:"Berikut ini merupakan akhlak terpuji, kecuali....", o:["husnuzhan","su’uzhan","sabar","jujur","dipercaya"], a:"b"},
+  {q:"Sikap husnuzhan harus diterapkan dalam....", o:["bergaul","beribadah","perbuatan","perkataan","segala hal"], a:"e"},
+  {q:"Salah satu bentuk perilaku husnuzhan terhadap diri sendiri adalah....", o:["sombong","bersikap tegas","malas bekerja","mandiri","rendah diri"], a:"d"},
+  {q:"Ukhuwah akan melahirkan rasa kasih sayang yang mendalam pada jiwa setiap muslim dan mendatangkan dampak positif, kecuali....", o:["saling menolong","mengutamakan orang lain","ramah","mencintai lawan jenis","saling memaafkan"], a:"d"},
+  {q:"Dalam Islam pakaian harus....", o:["mahal dan bagus","mewah dan menarik","bersih, rapi, dan sopan","mewah dan bersih","mahal dan mewah"], a:"c"},
+  {q:"Sebelum berpakaian hendaknya kita....", o:["berdoa","bercermin","berhias","mandi","berwudhu"], a:"a"},
+  {q:"Husnuzhan kepada Allah hukumnya....", o:["sunnah","wajib","mubah","haram","makruh"], a:"b"},
+  {q:"Salah satu sikap perilaku husnuzhan terhadap diri sendiri adalah….", o:["membutuhkan orang lain","bersikap tegas","malas bekerja","tidak bergantung pada orang lain","rendah diri"], a:"d"},
+  {q:"Seorang muslim terhadap muslim lainnya bagiakan....", o:["satu bangunan","satu ikatan","satu tujuan","satu hati","satu pemahaman"], a:"a"},
+  {q:"Dasar persaudaraan antara orang beriman adalah adanya persamaan.....", o:["aqidah","keturunan","bangsa","nasab","ras"], a:"a"},
+  {q:"Seorang muslim wajib beriman kepada malaikat Allah swt. Maksud dari beriman adalah ….", o:["meminta pertolongan kepada malaikat","menghafal nama-nama malaikat","mengetahui wujudnya","meyakini keberadaanya sebagai ciptaan Allah swt.","meyakini keberadaan dan tugas-tugasnya"], a:"e"},
+  {q:"Orang yang memwaqafkan hartanya disebut ….", o:["waqif","mauquf","mauquf’alaih","sighat","wukuf"], a:"a"},
+  {q:"Mengeluarkan zakat mal bagi yang sudah memenuhi syarat hukumnya adalah ….", o:["sunnah muakkad","fardhu kifayah","ghair muakka","wajib","haram"], a:"a"},
+  {q:"Orang atau lembaga yang berhak menerima harta waqaf disebut ….", o:["waqif","mauquf","mauquf’alaih","sighat","wukuf"], a:"c"},
+  {q:"Zakat fitrah disebut juga dengan zakat ….", o:["ilmu","nadzar","harta","dam","jiwa"], a:"e"},
+  {q:"Berikut ini adalah binatang yang wajib dizakati, kecuali ….", o:["sapi","kerbau","kambing","ikan","unta"], a:"d"},
+  {q:"Arti waqaf menurut bahasa adalah ….", o:["mencegah","melarang","menahan","mencekal","memberikan"], a:"c"},
+  {q:"Di bawah ini adalah syarat-syarat waqif, kecuali ….", o:["dewasa","berakal sehat","menikah","merdeka","tidak di bawah paksaan"], a:"c"},
+  {q:"Sighat waqaf bisa berupa ….", o:["rekaman TV, rekaman kaset","qiyas","Al-Qur’an","hadits","lisan, tuisan, ataupun isyarat"], a:"e"},
+  {q:"Salah satu fungsi zakat mal adalah ….", o:["untuk menyucikan jiwa","untuk menunjukan kekayaan","untuk menunjukan kasih sayang","untuk menumbuhkan kewibawaan","sebagai tanda syujur kepada Allah"], a:"e"},
+  {q:"Berikut ini yang bukan merupakan syarat untuk mengeluarkan zakat mal adalah ….", o:["milik pribadi","Islam","telah sampai nisabnya","hamba sahaya","baligh"], a:"d"},
+  {q:"Tujuan orang berwaqaf adalah ….", o:["menyucikan harta","pamer","mengurangi harta yang terlalu banyak","menghindari hilangnya harta","beribadah"], a:"e"},
+  {q:"Ayat yang menyuruh kita untuk menafkahkan harta adalah ….", o:["Q.S. Ali ‘Imran [3]: 91","Q.S. Ali ‘Imran [3]: 98","Q.S. Ali ‘Imran [3]: 90","Q.S. Ali ‘Imran [3]: 92","Q.S. Ali ‘Imran [3]: 93"], a:"d"},
+  {q:"Malaikat bersifat memantulkan cahaya pada hati manusia dan kedamaian di bumi karena diciptakan dari ….", o:["tanah","cahaya","api","ruh","air"], a:"b"},
+  {q:"Berikut pernyataan yang tidak benar tentang malaikat adalah ….", o:["makhluk ghaib yang diciptakan Allah swt. dari cahaya","sangat patuh kepada Allah swt. dan tidak pernah sekalipun membantah","memiliki hawa nafsu","menghabiskan waktunya untuk mengabdi kepada Allah, senantiasa taat kepada perintah-perintah-Nya dan tidak pernah mendurhakai-Nya","tidak memiliki hawa nafsu"], a:"c"},
+  {q:"Allah memberikan akal dan nafsu kepada ….", o:["malaikat","jin","setan","manusia","binatang"], a:"d"},
+  {q:"Kemuliaan manusia yang lebih daripada malaikat ditegaskan dengan bukti ….", o:["manusia memiliki ketaatan yang bisa melebihi malaikat","nabi dan rasul diangkat dari golongan manusia","karakter manusia yang tenang dan penuh kedamaian","Allah memerintahkan kepada  malaikat untuk sujud kepada nabi Adam A.S. setelah nabi Adam A.S. menjelaskan tentang ilmu yang telah diajarkan oleh Allah swt.","Allah memerintahkan manusia untuk senantiasa beribadah kepada-Nya"], a:"d"},
+  {q:"Shanum selalu belajar dengan penuh semangat dan bersungguh-sungguh karena ia yakin Allah akan memberikan ilmu melalui malaikat ….", o:["Ridwan","Raqib","Mikail","Jibril","Israfil"], a:"d"},
+  {q:"Salah satu hikmah beriman kepada malaikat adalah ….", o:["menguatkan hati manusia hingga bersikap istiqamah dan tidak mudah takut","membantu manusia hingga sukses berbisnis","mendorong manusia untuk meminta tolong kepada malaikat","mendorong manusia untuk berbuat jahat","membuat manusia kurang bersyukur"], a:"a"},
+  {q:"Berikut ini merupakan tugas malaikat, kecuali ….", o:["menyampaikan wahyu kepada nabi dan rasul","menurunkan hujan dan membagi rezeki","mencatat amal perbuatan manusia","membantu kaum mu’min menghadapi musuh","membujuk orang-orang untuk berbuat kejahatan"], a:"e"},
+  {q:"Beriman kepada malaikat Jibril diwujudkan dengan perilaku ….", o:["tidak malas dalam bekerja dan belajar","memiliki niatan baik dalam segala perbuatan, baik ucapan maupun perbuatan","senantiasa membaca Al-Qur’an dan mengamalkannya","selalu memohon kepada Allah swt. agar dimasukan ke dalam surga","mempersiapkan diri untuk menghadapi kematian"], a:"c"},
+  {q:"Salah satu hikmah ukhuwah adalah terwujudnya....", o:["persatuan","pertengkaran","perbedaan","perselisihan","pertentangan"], a:"a"},
+  {q:"Hal yang paling penting dalam ukhuwah Islamiyah adalah....", o:["tolong menolong","kesatuan umat Islam","menghilangkan kesusahan saudaranya","saling memberikan nasihat","memerhatikan"], a:"b"},
+  {q:"Dalam sebuah hadits Nabi SAW. dikatakan bahwa “Sebaik-baik manusia adalah orang yang paling baik....”", o:["ketaqwaannya","shalatnya","ibadahnya","puasanya","keimanannya"], a:"a"},
+  {q:"Salah satu sikap husnuzhan kepada Allah....", o:["beribadah","berkeluh kesah","keadaan senang","gelisah","berpikiran negatif"], a:"a"},
+  {q:"Pengertian husnuzhan adalah....", o:["i’tikad buruk","niat jelek","i’tikad baik","prasangka baik","prasangka buruk"], a:"d"},
+  {q:"Orang yang memiliki sikap husnuzhan kepada Allah SWT. maka ia akan dimasukkan ke dalam....", o:["neraka","rumah","istana","surga","hutan"], a:"d"}
+];
+
+const TOTAL = QUESTIONS.length;
+document.getElementById('qTotal').textContent = TOTAL;
+
+let state = {
+  currentIndex: 0,
+  answers: Array(TOTAL).fill(null), // store 'a'..'e' or null
+  student: { name: '', kelas: '', jurusan: '' },
+  timerLeft: 30*60  // seconds
+};
+
+// DOM refs
+const inputName = document.getElementById('inputName');
+const inputClass = document.getElementById('inputClass');
+const inputMajor = document.getElementById('inputMajor');
+const btnStart = document.getElementById('btnStart');
+const examArea = document.getElementById('examArea');
+const questionText = document.getElementById('questionText');
+const choicesArea = document.getElementById('choicesArea');
+const qIndexSpan = document.getElementById('qIndex');
+const progressBar = document.getElementById('progressBar');
+const timerSpan = document.getElementById('timer');
+const prevBtn = document.getElementById('prevBtn');
+const nextBtn = document.getElementById('nextBtn');
+const saveBtn = document.getElementById('saveBtn');
+const resultArea = document.getElementById('resultArea');
+const resName = document.getElementById('resName');
+const resClass = document.getElementById('resClass');
+const resMajor = document.getElementById('resMajor');
+const resCorrect = document.getElementById('resCorrect');
+const resWrong = document.getElementById('resWrong');
+const resScore = document.getElementById('resScore');
+const btnPdf = document.getElementById('btnPdf');
+const btnWA = document.getElementById('btnWA');
+const btnRestart = document.getElementById('btnRestart');
+const identitasCard = document.getElementById('identitasCard');
+
+let timerInterval = null;
+
+// helper: load used names
+function getUsedNames(){
+  try{
+    return JSON.parse(localStorage.getItem('sks_used_names')||'[]');
+  }catch(e){ return []; }
+}
+function addUsedName(name){
+  const arr = getUsedNames();
+  arr.push(name);
+  localStorage.setItem('sks_used_names', JSON.stringify(arr));
+}
+
+// start button
+btnStart.addEventListener('click', ()=>{
+  const name = inputName.value.trim();
+  const kelas = inputClass.value.trim();
+  const jurusan = inputMajor.value.trim();
+  if(!name || !kelas || !jurusan){
+    Swal.fire({ icon:'warning', text:'Semua identitas wajib diisi!' });
+    return;
+  }
+  const used = getUsedNames();
+  if(used.includes(name)){
+    Swal.fire({ icon:'error', text:'Nama ini sudah pernah digunakan. Gunakan nama lain.' });
+    return;
+  }
+  state.student.name = name;
+  state.student.kelas = kelas;
+  state.student.jurusan = jurusan;
+  addUsedName(name);
+
+  // hide identitas, show exam
+  identitasCard.classList.add('d-none');
+  examArea.classList.remove('d-none');
+  renderQuestion(0);
+  startTimer();
+});
+
+// render a question by index
+function renderQuestion(index){
+  if(index < 0) index = 0;
+  if(index >= TOTAL) index = TOTAL-1;
+  state.currentIndex = index;
+  const item = QUESTIONS[index];
+  qIndexSpan.textContent = index+1;
+  questionText.innerHTML = `<div class="small-muted mb-1">Soal ${index+1}</div><div>${item.q}</div>`;
+  choicesArea.innerHTML = '';
+
+  // build choices
+  const letters = ['a','b','c','d','e'];
+  item.o.forEach((opt, j) => {
+    const letter = letters[j];
+    const checked = (state.answers[index] === letter) ? 'checked' : '';
+    const choiceHtml = `
+      <label class="choice-btn d-flex align-items-center" for="opt_${index}_${letter}">
+        <input type="radio" name="choice" id="opt_${index}_${letter}" value="${letter}" ${checked} />
+        <div>
+          <div><b>${letter}.</b> ${opt}</div>
+        </div>
+      </label>
+    `;
+    choicesArea.insertAdjacentHTML('beforeend', choiceHtml);
+  });
+
+  // progress
+  const pct = Math.round(((index)/ (TOTAL-1)) * 100);
+  progressBar.style.width = `${pct}%`;
+
+  // prev/next visibility
+  prevBtn.style.visibility = (index === 0) ? 'hidden' : 'visible';
+  nextBtn.textContent = (index === TOTAL-1) ? 'Selesai' : 'Lanjut';
+}
+
+// save current selected
+saveBtn.addEventListener('click', ()=>{
+  const sel = document.querySelector('input[name="choice"]:checked');
+  if(sel){
+    state.answers[state.currentIndex] = sel.value;
+    // optional feedback
+    Swal.fire({ icon:'success', toast:true, position:'top-end', showConfirmButton:false, timer:900, title:'Pilihan tersimpan' });
+  } else {
+    Swal.fire({ icon:'info', toast:true, position:'top-end', showConfirmButton:false, timer:900, title:'Belum memilih jawaban' });
+  }
+});
+
+// next button
+nextBtn.addEventListener('click', ()=>{
+  // auto-save current selection
+  const sel = document.querySelector('input[name="choice"]:checked');
+  if(sel) state.answers[state.currentIndex] = sel.value;
+
+  if(state.currentIndex === TOTAL-1){
+    // last: submit
+    confirmSubmit();
+    return;
+  }
+  renderQuestion(state.currentIndex + 1);
+});
+
+// prev button
+prevBtn.addEventListener('click', ()=>{
+  // auto-save
+  const sel = document.querySelector('input[name="choice"]:checked');
+  if(sel) state.answers[state.currentIndex] = sel.value;
+  renderQuestion(state.currentIndex - 1);
+});
+
+// allow tapping a choice to auto-select (radio handles it)
+
+// timer functions
+function formatTime(sec){
+  const m = Math.floor(sec/60);
+  const s = sec%60;
+  return `${m}:${s<10?'0':''}${s}`;
+}
+function startTimer(){
+  updateTimerDisplay();
+  timerInterval = setInterval(()=>{
+    state.timerLeft--;
+    if(state.timerLeft <= 0){
+      clearInterval(timerInterval);
+      state.timerLeft = 0;
+      updateTimerDisplay();
+      Swal.fire({ icon:'info', title:'Waktu habis', text:'Waktu ujian telah habis. Jawaban akan dikumpulkan.' });
+      submitExam();
+    } else {
+      updateTimerDisplay();
+    }
+  },1000);
+}
+function updateTimerDisplay(){
+  timerSpan.textContent = formatTime(state.timerLeft);
+}
+
+// confirm submit
+function confirmSubmit(){
+  Swal.fire({
+    title: 'Kumpulkan jawaban?',
+    text: 'Setelah dikumpulkan, tidak bisa mengubah jawaban.',
+    icon: 'question',
+    showCancelButton: true,
+    confirmButtonText: 'Kumpulkan',
+    cancelButtonText: 'Batal'
+  }).then(result=>{
+    if(result.isConfirmed){
+      submitExam();
+    }
+  });
+}
+
+// compute results and show
+function submitExam(){
+  clearInterval(timerInterval);
+  // ensure latest selection saved
+  const sel = document.querySelector('input[name="choice"]:checked');
+  if(sel) state.answers[state.currentIndex] = sel.value;
+
+  // count benar & salah
+  let correct = 0, wrong = 0, totalScore = 0;
+  for(let i=0;i<TOTAL;i++){
+    const ans = state.answers[i];
+    if(ans === null) continue; // unanswered not counted
+    if(ans === QUESTIONS[i].a) {
+      correct++;
+      totalScore += 20;
+    } else {
+      wrong++;
+      totalScore += 5.5;
+    }
+  }
+
+  // show results
+  examArea.classList.add('d-none');
+  resultArea.classList.remove('d-none');
+  resName.textContent = state.student.name;
+  resClass.textContent = state.student.kelas;
+  resMajor.textContent = state.student.jurusan;
+  resCorrect.textContent = correct;
+  resWrong.textContent = wrong;
+  resScore.textContent = totalScore.toFixed(2);
+
+  // store last result optionally (localStorage)
+  const history = JSON.parse(localStorage.getItem('sks_results')||'[]');
+  history.push({
+    name: state.student.name,
+    kelas: state.student.kelas,
+    jurusan: state.student.jurusan,
+    correct, wrong, score: totalScore.toFixed(2),
+    timestamp: new Date().toISOString()
+  });
+  localStorage.setItem('sks_results', JSON.stringify(history));
+
+  // automatically open WhatsApp once
+  openWhatsApp(correct, wrong, totalScore);
+}
+
+// WhatsApp
+function openWhatsApp(correct, wrong, totalScore){
+  // EDIT nomor tujuan di sini:
+  const nomorWA = "6281282002785"; // <-- ganti nomor tujuan (format: 62...)
+  const message =
+    `aa aku udah ngerjain soalnya hehe\n` +
+    `nama : ${state.student.name}\n` +
+    `jurusan : ${state.student.kelas}\n` + // note: user example had swapped labels; keep as requested pattern below originally: they asked "jurusan : tkj / kelas : xi" sample; here we keep label order name, jurusan, kelas? We'll follow user's sample in prompt: name, jurusan, kelas ... but earlier they wanted jurusan then kelas. To match user's last specified sample, we'll output name, jurusan, kelas.`
+    `kelas : ${state.student.kelas}\n` +
+    `jawaban benar : ${correct}\n` +
+    `jawaban salah : ${wrong}\n` +
+    `nilai total : ${totalScore.toFixed(2)}`;
+
+  const url = `https://wa.me/${nomorWA}?text=${encodeURIComponent(message)}`;
+  // open new tab (user must press send in WhatsApp)
+  window.open(url, '_blank');
+}
+
+// PDF download
+btnPdf.addEventListener('click', ()=>{
+  generatePDF();
+});
+
+function generatePDF(){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({
+    unit: 'pt',
+    format: 'a4'
+  });
+
+  const left = 40;
+  let y = 40;
+  doc.setFontSize(16);
+  doc.text('Hasil Ujian', left, y); y += 24;
+  doc.setFontSize(12);
+  doc.text(`Nama: ${state.student.name}`, left, y); y += 18;
+  doc.text(`Kelas: ${state.student.kelas}`, left, y); y += 18;
+  doc.text(`Jurusan: ${state.student.jurusan}`, left, y); y += 18;
+
+  doc.text(`Benar: ${resCorrect.textContent}`, left, y); y += 18;
+  doc.text(`Salah: ${resWrong.textContent}`, left, y); y += 18;
+  doc.text(`Nilai: ${resScore.textContent}`, left, y); y += 28;
+
+  // optionally list answered questions (skipped for brevity)
+  // footer SKSv2 by Oski at bottom
+  const pageHeight = doc.internal.pageSize.height;
+  doc.setFontSize(10);
+  doc.text('SKSv2 by Oski', left, pageHeight - 30);
+
+  doc.save(`hasil_${state.student.name.replace(/\s+/g,'_')}.pdf`);
+}
+
+// send WA from result screen (resend)
+btnWA.addEventListener('click', ()=>{
+  const correct = Number(resCorrect.textContent) || 0;
+  const wrong = Number(resWrong.textContent) || 0;
+  const score = Number(resScore.textContent) || 0;
+  openWhatsApp(correct, wrong, score);
+});
+
+// restart (new attempt with different name)
+btnRestart.addEventListener('click', ()=>{
+  location.reload();
+});
+
+/* On load: try to restore in-progress answers from localStorage (optional)
+   We'll use a key composed from 'sks_draft_<name>' if you want to persist drafts per user.
+   For simplicity, not restoring here unless you implement later.
+*/
+
+// render first (disabled) to avoid blank
+renderQuestion(0);
+
+</script>
+</body>
+</html>
